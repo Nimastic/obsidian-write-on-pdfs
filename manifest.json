@@ -1,11 +1,11 @@
 {
-	"id": "sample-plugin",
-	"name": "Sample Plugin",
+	"id": "pdf-ink-plugin",
+	"name": "PDF Ink Plugin",
 	"version": "1.0.0",
-	"minAppVersion": "0.15.0",
-	"description": "Demonstrates some of the capabilities of the Obsidian API.",
-	"author": "Obsidian",
-	"authorUrl": "https://obsidian.md",
-	"fundingUrl": "https://obsidian.md/pricing",
+	"minAppVersion": "1.5.0",
+	"description": "Enable users to open a PDF inside Obsidian and draw/write directly on top of it with freehand pen, shapes, and text.",
+	"author": "Nimastic",
+	"authorUrl": "https://github.com/Nimastic",
 	"isDesktopOnly": false
-}
+  }
+  

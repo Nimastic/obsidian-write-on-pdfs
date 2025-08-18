@@ -12,6 +12,9 @@ node_modules
 # They should be uploaded to GitHub releases instead.
 main.js
 
+# Include the PDF.js worker file as it's required for PDF loading
+!pdf.worker.min.js
+
 # Exclude sourcemaps
 *.map
 
@@ -20,3 +23,11 @@ data.json
 
 # Exclude macOS Finder (System Explorer) View States
 .DS_Store
+
+
+# Additional files
+test-pdf.html
+.eslintrc
+.eslintignore
+.editorconfig
+.npmrc

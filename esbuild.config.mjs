@@ -1,6 +1,8 @@
 import esbuild from "esbuild";
 import process from "process";
 import builtins from "builtin-modules";
+import fs from "fs";
+import path from "path";
 
 const banner =
 `/*
@@ -10,6 +12,17 @@ if you want to view the source, please visit the github repository of this plugi
 `;
 
 const prod = (process.argv[2] === "production");
+
+// Copy PDF.js worker file
+const workerSrc = path.join("node_modules", "pdfjs-dist", "build", "pdf.worker.min.js");
+const workerDest = "pdf.worker.min.js";
+
+if (fs.existsSync(workerSrc)) {
+  fs.copyFileSync(workerSrc, workerDest);
+  console.log(`Copied ${workerSrc} to ${workerDest}`);
+} else {
+  console.warn(`Warning: ${workerSrc} not found`);
+}
 
 const context = await esbuild.context({
 	banner: {
