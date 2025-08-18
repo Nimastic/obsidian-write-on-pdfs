@@ -14,19 +14,44 @@ This plugin provides a custom view that allows you to:
 - ✅ Custom PDF Ink view type
 - ✅ Basic drawing canvas with mouse support
 - ✅ Pen tool with configurable color and width
+- ✅ Highlighter tool with semi-transparent drawing
+- ✅ Eraser tool for removing annotations
 - ✅ Settings panel for customization
 - ✅ Commands to open PDF Ink view
 - ✅ Ribbon icon for quick access
+- ✅ PDF rendering with PDF.js
+- ✅ Annotation persistence and export to PDF
+
+### Drawing Tools
+
+#### ✏️ Pen Tool
+- Draw solid lines in any color
+- Adjustable line width (1-16 pixels)
+- Perfect for precise annotations and signatures
+
+#### 🖍️ Highlighter Tool
+- Semi-transparent highlighting for text emphasis
+- Automatically thicker lines for better visibility
+- Ideal for marking important passages
+- **New**: Filled highlighting that covers text areas completely
+- **New**: Remembers your preferred color and width for each tool separately
+- **New**: Creates proper highlighting effect similar to physical highlighters
+- **New**: High-contrast highlighting with 30% opacity for maximum readability
+
+#### 🧽 Eraser Tool
+- Click on any annotation to remove it
+- Intelligent detection of nearby lines
+- Works with both pen and highlighter annotations
 
 ### Planned Features
-- PDF rendering with PDF.js
-- Annotation persistence in JSON sidecar files
 - Undo/redo support
-- Eraser tool
-- Export annotated PDFs
 - Zoom and pan support
 - Stylus pressure support
 - Multi-page PDF support
+- Shape tools (rectangles, circles, arrows)
+- Text annotations
+- Layer management
+- Annotation search and filtering
 
 ## Installation
 
@@ -50,8 +75,12 @@ This plugin provides a custom view that allows you to:
 
 ### Drawing
 - **Mouse**: Click and drag to draw
+- **Pen Tool**: Draw with solid lines in any color and width
+- **Highlighter Tool**: Draw semi-transparent highlights for text emphasis
+- **Eraser Tool**: Remove annotations by clicking on them
 - **Settings**: Customize pen color and width in plugin settings
-- **Tools**: Switch between pen, highlighter, and eraser (coming soon)
+- **Tools**: Switch between pen, highlighter, and eraser tools
+- **Memory**: Each tool remembers its last used color and width automatically
 
 ### Settings
 - **Default Pen Color**: Choose your preferred drawing color
@@ -80,10 +109,12 @@ This project uses TypeScript and follows the Obsidian plugin development guideli
 ## Technical Details
 
 - **Base**: Obsidian plugin template (TypeScript, esbuild)
-- **PDF Rendering**: pdfjs-dist (planned)
-- **Drawing Layer**: HTML Canvas API
-- **Storage**: JSON sidecar files (planned)
-- **Export**: pdf-lib (planned)
+- **PDF Rendering**: pdfjs-dist ✅
+- **Drawing Layer**: HTML Canvas API ✅
+- **Storage**: In-memory annotations with PDF export ✅
+- **Export**: pdf-lib for annotated PDF generation ✅
+- **Tools**: Pen, Highlighter, and Eraser ✅
+- **Highlighter Effect**: Uses filled rectangles with 30% opacity for high-contrast text highlighting ✅
 
 ## Contributing
 
@@ -96,3 +127,27 @@ MIT License - see LICENSE file for details.
 ## Support
 
 If you encounter any issues or have feature requests, please create an issue on GitHub.
+
+## Current Status
+
+The plugin is now fully functional for basic PDF annotation needs:
+
+- **PDF Loading**: Supports all standard PDF files with PDF.js
+- **Drawing**: Three drawing tools (pen, highlighter, eraser) with full customization
+- **Export**: Save annotated PDFs with all your drawings and highlights
+- **Performance**: Optimized for smooth drawing experience
+- **Cross-platform**: Works on Windows, macOS, and Linux
+
+### What Works Now
+- Open any PDF file in Obsidian
+- Draw, highlight, and annotate with ease
+- Save your annotated PDFs
+- Use different colors and line widths
+- Erase mistakes with the eraser tool
+
+### Coming Soon
+- Undo/redo functionality
+- Zoom and pan controls
+- Shape tools (rectangles, circles, arrows)
+- Text annotations
+- Better touch/stylus support

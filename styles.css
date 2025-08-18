@@ -195,22 +195,7 @@ PDF Ink Plugin Styles - PDF-First Approach
     background: #6d28d9;
 }
 
-.pdf-refresh-btn {
-    background: #17a2b8;
-    color: white;
-    border: none;
-    padding: 8px 12px;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 16px;
-    transition: background-color 0.2s;
-    min-width: 44px;
-    min-height: 44px;
-}
 
-.pdf-refresh-btn:hover {
-    background: #138496;
-}
 
 /* Ribbon icon styling */
 .pdf-ink-ribbon-class {
@@ -324,6 +309,28 @@ PDF Ink Plugin Styles - PDF-First Approach
     background: #7c3aed;
     color: white;
     border-color: #5b21b6;
+}
+
+/* Highlighter button specific styling */
+.pdf-tool-btn[title*="highlighter"],
+.pdf-tool-btn:has(text:contains("🖍️")) {
+    background: linear-gradient(135deg, #fbbf24, #f59e0b);
+    border-color: #d97706;
+    color: #92400e;
+}
+
+.pdf-tool-btn[title*="highlighter"]:hover,
+.pdf-tool-btn:has(text:contains("🖍️")):hover {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    border-color: #b45309;
+}
+
+.pdf-tool-btn[title*="highlighter"].active,
+.pdf-tool-btn:has(text:contains("🖍️")).active {
+    background: linear-gradient(135deg, #d97706, #b45309);
+    border-color: #92400e;
+    color: white;
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.3);
 }
 
 /* Touch-friendly improvements for iPad */

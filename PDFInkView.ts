@@ -4,7 +4,7 @@ import { PDFDocument, rgb } from "pdf-lib";
 
 export const VIEW_TYPE_PDFINK = "pdf-ink-view";
 
-type Tool = "pen" | "eraser";
+type Tool = "pen" | "eraser" | "highlighter";
 
 interface Annotation {
   tool: Tool;
@@ -12,6 +12,7 @@ interface Annotation {
   width: number; // canvas px
   points: Array<[number, number]>; // canvas coords
   page: number; // 1-based
+  opacity?: number; // for highlighter
 }
 
 type PageView = {
@@ -27,6 +28,9 @@ export class PDFInkView extends ItemView {
   private pageInfo!: HTMLSpanElement;
   private penBtn!: HTMLButtonElement;
   private eraserBtn!: HTMLButtonElement;
+  private highlighterBtn!: HTMLButtonElement;
+  private colorPicker!: HTMLInputElement;
+  private widthSlider!: HTMLInputElement;
 
   private pdfDocument: any = null;
   private totalPages = 0;
@@ -38,6 +42,20 @@ export class PDFInkView extends ItemView {
   private currentTool: Tool = "pen";
   private penColor = "#000000";
   private penWidth = 3;
+  
+  // Color memory for each tool
+  private toolColors: Record<Tool, string> = {
+    pen: "#000000",
+    highlighter: "#ffff00",
+    eraser: "#000000"
+  };
+  
+  // Width memory for each tool
+  private toolWidths: Record<Tool, number> = {
+    pen: 3,
+    highlighter: 6, // Default thicker for highlighter
+    eraser: 3
+  };
 
   private currentFile: TFile | null = null;
   private originalPDFData: ArrayBuffer | null = null;
@@ -47,6 +65,9 @@ export class PDFInkView extends ItemView {
     super(leaf);
     // Configure PDF.js worker
     this.configurePDFWorker();
+    // Initialize penColor and penWidth with current tool's values
+    this.penColor = this.toolColors[this.currentTool];
+    this.penWidth = this.toolWidths[this.currentTool];
   }
 
   private configurePDFWorker() {
@@ -133,20 +154,30 @@ export class PDFInkView extends ItemView {
     });
 
     const tools = toolbar.createEl("div", { cls: "pdf-tool-selector" });
-    this.penBtn = tools.createEl("button", { text: "✏️", cls: "pdf-tool-btn active" });
+    this.penBtn = tools.createEl("button", { text: "✏️", cls: "pdf-tool-btn active", title: "Pen Tool" });
     this.penBtn.addEventListener("click", () => this.selectTool("pen"));
-    this.eraserBtn = tools.createEl("button", { text: "🧽", cls: "pdf-tool-btn" });
+    this.eraserBtn = tools.createEl("button", { text: "🧽", cls: "pdf-tool-btn", title: "Eraser Tool" });
     this.eraserBtn.addEventListener("click", () => this.selectTool("eraser"));
+    this.highlighterBtn = tools.createEl("button", { text: "🖍️", cls: "pdf-tool-btn", title: "Highlighter Tool" });
+    this.highlighterBtn.addEventListener("click", () => this.selectTool("highlighter"));
 
     const colorPicker = toolbar.createEl("input", { type: "color" }) as HTMLInputElement;
-    colorPicker.value = this.penColor;
-    colorPicker.addEventListener("change", () => (this.penColor = colorPicker.value));
+    this.colorPicker = colorPicker;
+    colorPicker.value = this.toolColors[this.currentTool]; // Initialize with current tool's color
+    colorPicker.addEventListener("change", () => {
+      this.penColor = colorPicker.value;
+      this.toolColors[this.currentTool] = this.penColor; // Save to current tool's memory
+    });
 
     const widthSlider = toolbar.createEl("input", { type: "range" }) as HTMLInputElement;
+    this.widthSlider = widthSlider;
     widthSlider.min = "1";
     widthSlider.max = "16";
-    widthSlider.value = String(this.penWidth);
-    widthSlider.addEventListener("input", () => (this.penWidth = parseInt(widthSlider.value)));
+    widthSlider.value = String(this.toolWidths[this.currentTool]); // Initialize with current tool's width
+    widthSlider.addEventListener("input", () => {
+      this.penWidth = parseInt(widthSlider.value);
+      this.toolWidths[this.currentTool] = this.penWidth; // Save to current tool's memory
+    });
 
     this.pageInfo = toolbar.createEl("span", { text: "No PDF loaded", cls: "pdf-page-info" });
 
@@ -155,9 +186,6 @@ export class PDFInkView extends ItemView {
 
     const saveBtn = toolbar.createEl("button", { text: "Save as PDF", cls: "pdf-save-btn" });
     saveBtn.addEventListener("click", () => this.saveAnnotations());
-
-    const refreshBtn = toolbar.createEl("button", { text: "🔄", cls: "pdf-refresh-btn", title: "Refresh PDF data" });
-    refreshBtn.addEventListener("click", () => this.refreshPDFData());
 
     this.pdfContainer = container.createEl("div", { cls: "pdf-ink-container" });
 
@@ -323,12 +351,28 @@ export class PDFInkView extends ItemView {
 
     this.currentPath = [[x, y]];
     const pv = this.pageViews.get(pageNum)!;
-    pv.drawingCtx.strokeStyle = this.penColor;
-    pv.drawingCtx.lineWidth = this.penWidth;
+    
+    if (this.currentTool === "highlighter") {
+      pv.drawingCtx.strokeStyle = this.penColor;
+      pv.drawingCtx.lineWidth = this.penWidth * 2; // Highlighter is thicker
+      pv.drawingCtx.globalAlpha = 0.3; // Much higher contrast
+      pv.drawingCtx.globalCompositeOperation = 'source-over'; // Normal drawing for fill
+    } else {
+      pv.drawingCtx.strokeStyle = this.penColor;
+      pv.drawingCtx.lineWidth = this.penWidth;
+      pv.drawingCtx.globalAlpha = 1.0; // Fully opaque
+      pv.drawingCtx.globalCompositeOperation = 'source-over'; // Normal drawing
+    }
+    
     pv.drawingCtx.lineCap = "round";
     pv.drawingCtx.lineJoin = "round";
     pv.drawingCtx.beginPath();
     pv.drawingCtx.moveTo(x, y);
+    
+    // Reset blend mode after setup to avoid affecting other operations
+    if (this.currentTool === "highlighter") {
+      pv.drawingCtx.globalCompositeOperation = 'source-over';
+    }
   }
 
   private draw(e: PointerEvent, pageNum: number) {
@@ -347,8 +391,37 @@ export class PDFInkView extends ItemView {
     if (this.currentPath.length > 0) {
       this.currentPath.push([x, y]);
       const pv = this.pageViews.get(pageNum)!;
-      pv.drawingCtx.lineTo(x, y);
-      pv.drawingCtx.stroke();
+      
+      if (this.currentTool === "highlighter") {
+        // For highlighter, draw filled rectangles to create proper highlighting effect
+        const prevPoint = this.currentPath[this.currentPath.length - 2];
+        if (prevPoint) {
+          const [prevX, prevY] = prevPoint;
+          const width = this.penWidth * 2;
+          
+          // Draw a filled rectangle between the two points
+          pv.drawingCtx.fillStyle = this.penColor;
+          pv.drawingCtx.globalAlpha = 0.3;
+          
+          // Calculate rectangle dimensions
+          const dx = x - prevX;
+          const dy = y - prevY;
+          const length = Math.sqrt(dx * dx + dy * dy);
+          
+          if (length > 0) {
+            // Draw a filled rectangle along the path
+            pv.drawingCtx.save();
+            pv.drawingCtx.translate(prevX, prevY);
+            pv.drawingCtx.rotate(Math.atan2(dy, dx));
+            pv.drawingCtx.fillRect(0, -width/2, length, width);
+            pv.drawingCtx.restore();
+          }
+        }
+      } else {
+        // Normal pen drawing
+        pv.drawingCtx.lineTo(x, y);
+        pv.drawingCtx.stroke();
+      }
     }
   }
 
@@ -358,23 +431,52 @@ export class PDFInkView extends ItemView {
     if (this.currentPath.length === 0) return;
 
     if (!this.annotations.has(pageNum)) this.annotations.set(pageNum, []);
-    this.annotations.get(pageNum)!.push({
-      tool: "pen",
+    
+    const annotation: Annotation = {
+      tool: this.currentTool,
       color: this.penColor,
-      width: this.penWidth,
+      width: this.currentTool === "highlighter" ? this.penWidth * 2 : this.penWidth,
       points: [...this.currentPath],
       page: pageNum,
-    });
+    };
+    
+    // Add opacity for highlighter
+    if (this.currentTool === "highlighter") {
+      annotation.opacity = 0.3;
+    }
+    
+    this.annotations.get(pageNum)!.push(annotation);
 
     this.currentPath = [];
   }
 
   private selectTool(tool: Tool) {
+    // Save current color and width for current tool
+    this.toolColors[this.currentTool] = this.penColor;
+    this.toolWidths[this.currentTool] = this.penWidth;
+    
+    // Switch to new tool
     this.currentTool = tool;
+    
+    // Restore color and width for the new tool
+    this.penColor = this.toolColors[tool];
+    this.penWidth = this.toolWidths[tool];
+    
+    // Update color picker to show the tool's color
+    if (this.colorPicker) {
+      this.colorPicker.value = this.penColor;
+    }
+    
+    // Update width slider to show the tool's width
+    if (this.widthSlider) {
+      this.widthSlider.value = String(this.penWidth);
+    }
+    
     this.isDrawing = false;
     this.currentPath = [];
     this.penBtn.classList.toggle("active", tool === "pen");
     this.eraserBtn.classList.toggle("active", tool === "eraser");
+    this.highlighterBtn.classList.toggle("active", tool === "highlighter");
     this.pageViews.forEach((pv) => (pv.drawingCanvas.style.cursor = "crosshair"));
   }
 
@@ -418,18 +520,53 @@ export class PDFInkView extends ItemView {
     const anns = this.annotations.get(pageNum) || [];
 
     for (const ann of anns) {
-      if (ann.tool !== "pen" || ann.points.length < 2) continue;
-      pv.drawingCtx.strokeStyle = ann.color;
-      pv.drawingCtx.lineWidth = ann.width;
-      pv.drawingCtx.lineCap = "round";
-      pv.drawingCtx.lineJoin = "round";
-      pv.drawingCtx.beginPath();
-      pv.drawingCtx.moveTo(ann.points[0][0], ann.points[0][1]);
-      for (let i = 1; i < ann.points.length; i++) {
-        pv.drawingCtx.lineTo(ann.points[i][0], ann.points[i][1]);
+      if (ann.tool !== "pen" && ann.tool !== "highlighter" || ann.points.length < 2) continue;
+      
+      if (ann.tool === "highlighter") {
+        // Render highlighter as filled rectangles
+        pv.drawingCtx.fillStyle = ann.color;
+        pv.drawingCtx.globalAlpha = ann.opacity || 0.3;
+        
+        for (let i = 1; i < ann.points.length; i++) {
+          const [prevX, prevY] = ann.points[i - 1];
+          const [currX, currY] = ann.points[i];
+          const width = ann.width;
+          
+          // Calculate rectangle dimensions
+          const dx = currX - prevX;
+          const dy = currY - prevY;
+          const length = Math.sqrt(dx * dx + dy * dy);
+          
+          if (length > 0) {
+            // Draw a filled rectangle along the path
+            pv.drawingCtx.save();
+            pv.drawingCtx.translate(prevX, prevY);
+            pv.drawingCtx.rotate(Math.atan2(dy, dx));
+            pv.drawingCtx.fillRect(0, -width/2, length, width);
+            pv.drawingCtx.restore();
+          }
+        }
+      } else {
+        // Render pen as normal strokes
+        pv.drawingCtx.strokeStyle = ann.color;
+        pv.drawingCtx.lineWidth = ann.width;
+        pv.drawingCtx.lineCap = "round";
+        pv.drawingCtx.lineJoin = "round";
+        pv.drawingCtx.globalAlpha = 1.0;
+        
+        pv.drawingCtx.beginPath();
+        pv.drawingCtx.moveTo(ann.points[0][0], ann.points[0][1]);
+        for (let i = 1; i < ann.points.length; i++) {
+          pv.drawingCtx.lineTo(ann.points[i][0], ann.points[i][1]);
+        }
+        pv.drawingCtx.stroke();
       }
-      pv.drawingCtx.stroke();
     }
+    
+    // Reset global alpha
+    pv.drawingCtx.globalAlpha = 1.0;
+    // Reset blend mode
+    pv.drawingCtx.globalCompositeOperation = 'source-over';
   }
 
   /** ---------- Export ---------- */
@@ -490,18 +627,32 @@ export class PDFInkView extends ItemView {
         const canvasWidth = pv.drawingCanvas.width;
 
         for (const ann of anns) {
-          if (ann.tool !== "pen" || ann.points.length < 2) continue;
+          if (ann.tool !== "pen" && ann.tool !== "highlighter" || ann.points.length < 2) continue;
+          
           const { r, g, b } = this.hexToRgb(ann.color);
           const pts = this.convertCanvasToPDFCoordinates(ann.points, pdfWidth, pdfHeight, pageNum);
           const thickness = ann.width * (pdfWidth / canvasWidth);
+          
+          // Use source color; apply opacity for highlighter during stroke
+          const color = rgb(r / 255, g / 255, b / 255);
 
           for (let i = 1; i < pts.length; i++) {
-            page.drawLine({
-              start: pts[i - 1],
-              end: pts[i],
-              thickness,
-              color: rgb(r / 255, g / 255, b / 255),
-            });
+            if (ann.tool === "highlighter") {
+              page.drawLine({
+                start: pts[i - 1],
+                end: pts[i],
+                thickness,
+                color,
+                opacity: ann.opacity ?? 0.3,
+              });
+            } else {
+              page.drawLine({
+                start: pts[i - 1],
+                end: pts[i],
+                thickness,
+                color,
+              });
+            }
           }
         }
       }
@@ -605,30 +756,7 @@ export class PDFInkView extends ItemView {
     }
   }
 
-  private async refreshPDFData() {
-    try {
-      if (!this.currentFile) {
-        new Notice("No PDF file to refresh. Please select a PDF file first.");
-        return;
-      }
-
-      new Notice("Refreshing PDF data...");
-      console.log("Refreshing PDF data for file:", this.currentFile.path);
-      
-      // Reload the PDF data
-      const pdfData = await this.app.vault.readBinary(this.currentFile);
-      this.originalPDFData = pdfData.slice(0);
-      
-      // Reload the PDF display
-      await this.loadPDFFromArrayBuffer(this.originalPDFData);
-      
-      new Notice("PDF data refreshed successfully!");
-      console.log("PDF data refreshed successfully");
-    } catch (error) {
-      console.error("Error refreshing PDF data:", error);
-      new Notice(`Failed to refresh PDF data: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
+  
 
   /** ---------- Utils ---------- */
   private stripExt(name: string) {
