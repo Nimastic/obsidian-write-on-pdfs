@@ -1,13 +1,12 @@
 import {
-	App,
-	Plugin,
-	PluginSettingTab,
-	Setting,
-	WorkspaceLeaf,
-	TFile,
-	Notice,
-  } from "obsidian";
-  import { PDFInkView, VIEW_TYPE_PDFINK } from "./PDFInkView";
+    App,
+    Plugin,
+    PluginSettingTab,
+    Setting,
+    TFile,
+    WorkspaceLeaf
+} from "obsidian";
+import { PDFInkView, VIEW_TYPE_PDFINK } from "./PDFInkView";
   
   interface PDFInkPluginSettings {
 	penColor: string;
@@ -34,9 +33,16 @@ import {
 	  );
   
 	  // Ribbon
-	  const ribbon = this.addRibbonIcon("pen-tool", "Open PDF Ink view", () =>
-		this.openPDFInkView()
-	  );
+	  const ribbon = this.addRibbonIcon("pen-tool", "Open PDF Ink view", (evt) => {
+		// Show context menu for iPad/desktop compatibility
+		if (evt.ctrlKey || evt.metaKey) {
+		  // Ctrl/Cmd+click opens in center
+		  this.openPDFInkView(undefined, true);
+		} else {
+		  // Regular click opens in right panel
+		  this.openPDFInkView();
+		}
+	  });
 	  ribbon.addClass("pdf-ink-ribbon");
   
 	  // Commands
@@ -56,6 +62,12 @@ import {
 		  return ok;
 		},
 	  });
+
+	  this.addCommand({
+		id: "open-pdf-ink-center",
+		name: "Open PDF Ink view (center)",
+		callback: () => this.openPDFInkView(undefined, true),
+	  });
   
 	  // Settings tab
 	  this.addSettingTab(new PDFInkSettingTab(this.app, this));
@@ -65,18 +77,41 @@ import {
 	  this.app.workspace.detachLeavesOfType(VIEW_TYPE_PDFINK);
 	}
   
-	private async openPDFInkView(file?: TFile) {
+	private async openPDFInkView(file?: TFile, centerView: boolean = false) {
+	  // Detect if we're on a mobile device (iPad/iPhone)
+	  const isMobile = /iPad|iPhone|iPod|Android/.test(navigator.userAgent) || 
+					   ('ontouchstart' in window) || 
+					   (navigator.maxTouchPoints > 0);
+	  
+	  // On mobile devices, always use center view for better experience
+	  // On desktop, respect the centerView parameter
+	  const shouldUseCenter = isMobile || centerView;
+	  
 	  // Reuse existing leaf if present
 	  let leaf =
 		this.app.workspace.getLeavesOfType(VIEW_TYPE_PDFINK)[0] ??
-		this.app.workspace.getRightLeaf(false) ??
+		(shouldUseCenter ? this.app.workspace.getLeaf(true) : this.app.workspace.getRightLeaf(false)) ??
 		this.app.workspace.getLeaf(true);
-  
+
 	  await leaf.setViewState({
 		type: VIEW_TYPE_PDFINK,
 		active: true,
 		state: file ? { file: file.path } : {},
 	  });
+	  
+	  // On mobile, make the leaf take up more space
+	  if (isMobile) {
+		// Try to maximize the leaf size on mobile
+		this.app.workspace.setActiveLeaf(leaf, true, true);
+		// Close other leaves to give more space to PDF Ink
+		const otherLeaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_PDFINK);
+		otherLeaves.forEach(otherLeaf => {
+		  if (otherLeaf !== leaf) {
+			otherLeaf.detach();
+		  }
+		});
+	  }
+	  
 	  this.app.workspace.revealLeaf(leaf);
 	}
   

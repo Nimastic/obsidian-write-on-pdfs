@@ -13,11 +13,12 @@ PDF Ink Plugin Styles - PDF-First Approach
     color: #333;
 }
 
+/* PDF Container and Layout Improvements */
 .pdf-ink-container {
     width: 100%;
     height: calc(100vh - 200px);
     position: relative;
-    background: #f5f5f5;
+    background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
     padding: 20px;
     box-sizing: border-box;
     overflow: auto;
@@ -27,9 +28,11 @@ PDF Ink Plugin Styles - PDF-First Approach
 .pdf-pages-container {
     display: flex;
     flex-direction: column;
-    gap: 0;
+    gap: 20px;
     padding: 20px;
     position: relative;
+    max-width: 1200px;
+    margin: 0 auto;
 }
 
 .pdf-page-container {
@@ -38,11 +41,17 @@ PDF Ink Plugin Styles - PDF-First Approach
     align-items: center;
     gap: 0;
     background: white;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    padding: 10px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    margin-bottom: 10px;
+    border: 1px solid #e9ecef;
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    margin-bottom: 20px;
+    transition: all 0.3s ease;
+}
+
+.pdf-page-container:hover {
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+    transform: translateY(-2px);
 }
 
 /* Right sidebar for page labels */
@@ -61,21 +70,23 @@ PDF Ink Plugin Styles - PDF-First Approach
 .pdf-page-label {
     font-size: 12px;
     font-weight: 600;
-    color: #666;
-    background: #f5f5f5;
-    padding: 8px 12px;
-    border-radius: 15px;
-    border: 1px solid #ddd;
+    color: #6c757d;
+    background: white;
+    padding: 12px 16px;
+    border-radius: 20px;
+    border: 1px solid #e9ecef;
     cursor: pointer;
     text-align: center;
     transition: all 0.2s ease;
     user-select: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 .pdf-page-label:hover {
-    background: #e0e0e0;
-    border-color: #999;
+    background: #f8f9fa;
+    border-color: #6f42c1;
     transform: translateX(-2px);
+    box-shadow: 0 4px 12px rgba(111, 66, 193, 0.2);
 }
 
 /* Remove old page number styling */
@@ -87,13 +98,15 @@ PDF Ink Plugin Styles - PDF-First Approach
 .pdf-canvas-wrapper {
     position: relative;
     display: inline-block;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
 }
 
 /* PDF Canvas (background) */
 .pdf-ink-pdf-canvas {
     display: block;
-    border: 1px solid #ddd;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    border: 1px solid #e9ecef;
     background: white;
 }
 
@@ -102,99 +115,460 @@ PDF Ink Plugin Styles - PDF-First Approach
     position: absolute;
     top: 0;
     left: 0;
-    border: 1px solid transparent;
     pointer-events: auto;
-    cursor: crosshair;
+    border-radius: 8px;
 }
 
-/* Toolbar */
-.pdf-ink-toolbar {
-    position: sticky;
-    top: 0;
-    background: white;
-    border: 1px solid #ddd;
-    border-radius: 6px;
-    padding: 12px;
-    margin-bottom: 20px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    z-index: 1000;
+/* Title Styling */
+.pdf-ink-title {
+    margin: 0;
+    padding: 20px;
+    text-align: center;
+    color: #495057;
+    font-size: 24px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #6f42c1 0%, #5a32a3 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+/* Placeholder Styling */
+.pdf-placeholder {
     display: flex;
-    gap: 15px;
+    flex-direction: column;
     align-items: center;
-    flex-wrap: wrap;
+    justify-content: center;
+    height: 400px;
+    text-align: center;
+    color: #6c757d;
 }
 
-.pdf-file-input {
-    padding: 8px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    background: white;
-    cursor: pointer;
+.pdf-placeholder-icon {
+    font-size: 64px;
+    margin-bottom: 20px;
+    opacity: 0.5;
 }
 
-.pdf-color-picker {
+.pdf-placeholder-text {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+.pdf-placeholder-subtext {
+    font-size: 14px;
+    opacity: 0.7;
+}
+
+/* Loading State */
+.pdf-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 200px;
+    color: #6c757d;
+}
+
+.pdf-loading-spinner {
     width: 40px;
     height: 40px;
-    border: 2px solid #ddd;
-    border-radius: 4px;
-    cursor: pointer;
-    background: none;
+    border: 4px solid #e9ecef;
+    border-top: 4px solid #6f42c1;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-right: 16px;
 }
 
-.pdf-width-slider {
-    width: 100px;
-    height: 6px;
-    border-radius: 3px;
-    background: #ddd;
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* Error State */
+.pdf-error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 200px;
+    color: #dc3545;
+    text-align: center;
+}
+
+.pdf-error-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+}
+
+.pdf-error-text {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.pdf-error-subtext {
+    font-size: 14px;
+    opacity: 0.7;
+}
+
+/* Modern Toolbar Design - GoodNotes/Notability Style */
+.pdf-ink-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+    border-bottom: 1px solid #dee2e6;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(10px);
+}
+
+/* File Input Styling */
+.pdf-ink-toolbar input[type="file"] {
+    display: none;
+}
+
+.pdf-file-input-wrapper {
+    position: relative;
+    display: inline-block;
+}
+
+.pdf-file-input-btn {
+    background: linear-gradient(135deg, #007bff 0%, #0056b3 100%);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 12px 20px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 8px rgba(0, 123, 255, 0.3);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pdf-file-input-btn:hover {
+    background: linear-gradient(135deg, #0056b3 0%, #004085 100%);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 123, 255, 0.4);
+}
+
+.pdf-file-input-btn:active {
+    transform: translateY(0);
+    box-shadow: 0 2px 8px rgba(0, 123, 255, 0.3);
+}
+
+/* Tool Selector */
+.pdf-tool-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: white;
+    border-radius: 16px;
+    padding: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    border: 1px solid #e9ecef;
+}
+
+.pdf-tool-btn {
+    background: transparent;
+    border: none;
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 20px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    min-width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pdf-tool-btn:hover {
+    background: #f8f9fa;
+    transform: translateY(-1px);
+}
+
+.pdf-tool-btn.active {
+    background: linear-gradient(135deg, #6f42c1 0%, #5a32a3 100%);
+    color: white;
+    box-shadow: 0 4px 12px rgba(111, 66, 193, 0.3);
+}
+
+.pdf-tool-btn.active::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 20px;
+    height: 3px;
+    background: #6f42c1;
+    border-radius: 2px;
+}
+
+/* Color Picker */
+.pdf-color-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: white;
+    border-radius: 12px;
+    padding: 8px 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    border: 1px solid #e9ecef;
+}
+
+.pdf-color-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #6c757d;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.pdf-ink-toolbar input[type="color"] {
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    background: none;
+    padding: 0;
+}
+
+.pdf-ink-toolbar input[type="color"]::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+
+.pdf-ink-toolbar input[type="color"]::-webkit-color-swatch {
+    border: none;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Width Slider */
+.pdf-width-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: white;
+    border-radius: 12px;
+    padding: 8px 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    border: 1px solid #e9ecef;
+    min-width: 140px;
+}
+
+.pdf-width-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #6c757d;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.pdf-ink-toolbar input[type="range"] {
+    flex: 1;
+    height: 4px;
+    border-radius: 2px;
+    background: #e9ecef;
     outline: none;
     cursor: pointer;
 }
 
-.pdf-width-slider::-webkit-slider-thumb {
+.pdf-ink-toolbar input[type="range"]::-webkit-slider-thumb {
     appearance: none;
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
-    background: #7c3aed;
+    background: linear-gradient(135deg, #6f42c1 0%, #5a32a3 100%);
     cursor: pointer;
-}
-
-.pdf-width-slider::-moz-range-thumb {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: #7c3aed;
-    cursor: pointer;
-    border: none;
-}
-
-.pdf-clear-btn,
-.pdf-save-btn {
-    padding: 8px 16px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    background: white;
-    cursor: pointer;
-    font-size: 14px;
+    box-shadow: 0 2px 8px rgba(111, 66, 193, 0.3);
     transition: all 0.2s ease;
 }
 
+.pdf-ink-toolbar input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.1);
+    box-shadow: 0 4px 12px rgba(111, 66, 193, 0.4);
+}
+
+.pdf-ink-toolbar input[type="range"]::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #6f42c1 0%, #5a32a3 100%);
+    cursor: pointer;
+    border: none;
+    box-shadow: 0 2px 8px rgba(111, 66, 193, 0.3);
+}
+
+/* Action Buttons */
+.pdf-action-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.pdf-undo-btn,
+.pdf-redo-btn,
+.pdf-zoom-btn,
+.pdf-clear-btn,
+.pdf-save-btn {
+    background: white;
+    border: 1px solid #e9ecef;
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 44px;
+    height: 44px;
+    justify-content: center;
+}
+
+.pdf-undo-btn:hover,
+.pdf-redo-btn:hover,
+.pdf-zoom-btn:hover,
 .pdf-clear-btn:hover,
 .pdf-save-btn:hover {
-    background: #f0f0f0;
-    border-color: #999;
+    background: #f8f9fa;
+    border-color: #6f42c1;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
+.pdf-undo-btn:active,
+.pdf-redo-btn:active,
+.pdf-zoom-btn:active,
+.pdf-clear-btn:active,
+.pdf-save-btn:active {
+    transform: translateY(0);
+}
+
+/* Special button styles */
 .pdf-save-btn {
-    background: #7c3aed;
+    background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
     color: white;
-    border-color: #5b21b6;
+    border-color: #28a745;
+    box-shadow: 0 2px 8px rgba(40, 167, 69, 0.3);
 }
 
 .pdf-save-btn:hover {
-    background: #6d28d9;
+    background: linear-gradient(135deg, #218838 0%, #1ea085 100%);
+    border-color: #218838;
+    box-shadow: 0 4px 12px rgba(40, 167, 69, 0.4);
 }
 
+.pdf-clear-btn {
+    background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
+    color: white;
+    border-color: #dc3545;
+    box-shadow: 0 2px 8px rgba(220, 53, 69, 0.3);
+}
+
+.pdf-clear-btn:hover {
+    background: linear-gradient(135deg, #c82333 0%, #a71e2a 100%);
+    border-color: #c82333;
+    box-shadow: 0 4px 12px rgba(220, 53, 69, 0.4);
+}
+
+/* Disabled state for undo/redo */
+.pdf-undo-btn:disabled,
+.pdf-redo-btn:disabled {
+    background: #f8f9fa;
+    color: #adb5bd;
+    cursor: not-allowed;
+    border-color: #e9ecef;
+    box-shadow: none;
+}
+
+.pdf-undo-btn:disabled:hover,
+.pdf-redo-btn:disabled:hover {
+    background: #f8f9fa;
+    border-color: #e9ecef;
+    transform: none;
+    box-shadow: none;
+}
+
+/* Page Info */
+.pdf-page-info {
+    background: white;
+    border-radius: 12px;
+    padding: 8px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #6c757d;
+    border: 1px solid #e9ecef;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    .pdf-ink-toolbar {
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 16px;
+    }
+    
+    .pdf-action-buttons {
+        margin-left: 0;
+        width: 100%;
+        justify-content: center;
+    }
+    
+    .pdf-tool-selector {
+        order: -1;
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* Dark mode support */
+@media (prefers-color-scheme: dark) {
+    .pdf-ink-toolbar {
+        background: linear-gradient(135deg, #2d3748 0%, #1a202c 100%);
+        border-bottom-color: #4a5568;
+    }
+    
+    .pdf-tool-selector,
+    .pdf-color-wrapper,
+    .pdf-width-wrapper,
+    .pdf-page-info {
+        background: #4a5568;
+        border-color: #718096;
+        color: #e2e8f0;
+    }
+    
+    .pdf-undo-btn,
+    .pdf-redo-btn,
+    .pdf-zoom-btn {
+        background: #4a5568;
+        border-color: #718096;
+        color: #e2e8f0;
+    }
+    
+    .pdf-undo-btn:hover,
+    .pdf-redo-btn:hover,
+    .pdf-zoom-btn:hover {
+        background: #718096;
+        border-color: #6f42c1;
+    }
+}
 
 
 /* Ribbon icon styling */
@@ -395,4 +769,108 @@ PDF Ink Plugin Styles - PDF-First Approach
 .pdf-ink-error p {
     margin-bottom: 8px;
     color: #d73a49;
+}
+
+/* Dark mode improvements */
+@media (prefers-color-scheme: dark) {
+    .pdf-ink-container {
+        background: linear-gradient(135deg, #2d3748 0%, #1a202c 100%);
+    }
+    
+    .pdf-page-container {
+        background: #4a5568;
+        border-color: #718096;
+    }
+    
+    .pdf-ink-pdf-canvas {
+        border-color: #718096;
+    }
+    
+    .pdf-ink-title {
+        color: #e2e8f0;
+    }
+    
+    .pdf-placeholder,
+    .pdf-loading,
+    .pdf-error {
+        color: #e2e8f0;
+    }
+}
+
+/* iPad-specific touch optimizations */
+.pdf-ink-toolbar-touch {
+    padding: 16px;
+    gap: 20px;
+}
+
+.pdf-ink-toolbar-touch .pdf-tool-btn {
+    min-width: 56px;
+    min-height: 56px;
+    font-size: 20px;
+    border-radius: 8px;
+}
+
+.pdf-ink-toolbar-touch .pdf-color-wrapper {
+    padding: 12px 16px;
+}
+
+.pdf-ink-toolbar-touch .pdf-ink-toolbar input[type="color"] {
+    width: 56px;
+    height: 56px;
+    border-radius: 8px;
+}
+
+.pdf-ink-toolbar-touch .pdf-width-wrapper {
+    padding: 12px 16px;
+    min-width: 160px;
+}
+
+.pdf-ink-toolbar-touch .pdf-ink-toolbar input[type="range"] {
+    height: 10px;
+}
+
+.pdf-ink-toolbar-touch .pdf-undo-btn,
+.pdf-ink-toolbar-touch .pdf-redo-btn,
+.pdf-ink-toolbar-touch .pdf-zoom-btn,
+.pdf-ink-toolbar-touch .pdf-clear-btn,
+.pdf-ink-toolbar-touch .pdf-save-btn {
+    padding: 12px 20px;
+    font-size: 16px;
+    border-radius: 8px;
+    min-height: 56px;
+    min-width: 56px;
+}
+
+/* Prevent text selection during drawing on iPad */
+.pdf-ink-container {
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Touch-friendly button sizing for iPad */
+@media (hover: none) and (pointer: coarse) {
+    .pdf-tool-btn {
+        min-width: 56px;
+        min-height: 56px;
+        font-size: 20px;
+    }
+    
+    .pdf-undo-btn,
+    .pdf-redo-btn,
+    .pdf-zoom-btn,
+    .pdf-clear-btn,
+    .pdf-save-btn {
+        min-width: 56px;
+        min-height: 56px;
+        font-size: 16px;
+    }
+    
+    .pdf-ink-toolbar {
+        gap: 20px;
+        padding: 16px;
+    }
 }

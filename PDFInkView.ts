@@ -1,6 +1,6 @@
-import { ItemView, WorkspaceLeaf, TFile, Notice } from "obsidian";
-import * as pdfjsLib from "pdfjs-dist";
+import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import { PDFDocument, rgb } from "pdf-lib";
+import * as pdfjsLib from "pdfjs-dist";
 
 export const VIEW_TYPE_PDFINK = "pdf-ink-view";
 
@@ -31,17 +31,32 @@ export class PDFInkView extends ItemView {
   private highlighterBtn!: HTMLButtonElement;
   private colorPicker!: HTMLInputElement;
   private widthSlider!: HTMLInputElement;
+  private undoBtn!: HTMLButtonElement;
+  private redoBtn!: HTMLButtonElement;
 
   private pdfDocument: any = null;
   private totalPages = 0;
   private pageViews: Map<number, PageView> = new Map();
 
   private annotations: Map<number, Annotation[]> = new Map();
+  private annotationHistory: Map<number, Annotation[][]> = new Map(); // For undo/redo
+  private historyIndex: Map<number, number> = new Map(); // Current position in history
   private isDrawing = false;
   private currentPath: Array<[number, number]> = [];
   private currentTool: Tool = "pen";
   private penColor = "#000000";
   private penWidth = 3;
+  
+  // Touch gesture handling
+  private touchStartDistance = 0;
+  private touchStartScale = 1;
+  private currentScale = 1;
+  private isPinching = false;
+  
+  // Touch device detection
+  private isTouchDevice(): boolean {
+    return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  }
   
   // Color memory for each tool
   private toolColors: Record<Tool, string> = {
@@ -138,6 +153,7 @@ export class PDFInkView extends ItemView {
 
     const toolbar = container.createEl("div", { cls: "pdf-ink-toolbar" });
 
+    // File Input Section
     const fileInput = toolbar.createEl("input", { type: "file" }) as HTMLInputElement;
     fileInput.accept = ".pdf";
     fileInput.addEventListener("change", async (e) => {
@@ -153,6 +169,14 @@ export class PDFInkView extends ItemView {
       }
     });
 
+    const fileInputWrapper = toolbar.createEl("div", { cls: "pdf-file-input-wrapper" });
+    const fileInputBtn = fileInputWrapper.createEl("button", { 
+      text: "📁 Choose PDF", 
+      cls: "pdf-file-input-btn" 
+    });
+    fileInputBtn.addEventListener("click", () => fileInput.click());
+
+    // Tool Selector Section
     const tools = toolbar.createEl("div", { cls: "pdf-tool-selector" });
     this.penBtn = tools.createEl("button", { text: "✏️", cls: "pdf-tool-btn active", title: "Pen Tool" });
     this.penBtn.addEventListener("click", () => this.selectTool("pen"));
@@ -161,7 +185,10 @@ export class PDFInkView extends ItemView {
     this.highlighterBtn = tools.createEl("button", { text: "🖍️", cls: "pdf-tool-btn", title: "Highlighter Tool" });
     this.highlighterBtn.addEventListener("click", () => this.selectTool("highlighter"));
 
-    const colorPicker = toolbar.createEl("input", { type: "color" }) as HTMLInputElement;
+    // Color Picker Section
+    const colorWrapper = toolbar.createEl("div", { cls: "pdf-color-wrapper" });
+    colorWrapper.createEl("span", { text: "Color", cls: "pdf-color-label" });
+    const colorPicker = colorWrapper.createEl("input", { type: "color" }) as HTMLInputElement;
     this.colorPicker = colorPicker;
     colorPicker.value = this.toolColors[this.currentTool]; // Initialize with current tool's color
     colorPicker.addEventListener("change", () => {
@@ -169,7 +196,10 @@ export class PDFInkView extends ItemView {
       this.toolColors[this.currentTool] = this.penColor; // Save to current tool's memory
     });
 
-    const widthSlider = toolbar.createEl("input", { type: "range" }) as HTMLInputElement;
+    // Width Slider Section
+    const widthWrapper = toolbar.createEl("div", { cls: "pdf-width-wrapper" });
+    widthWrapper.createEl("span", { text: "Width", cls: "pdf-width-label" });
+    const widthSlider = widthWrapper.createEl("input", { type: "range" }) as HTMLInputElement;
     this.widthSlider = widthSlider;
     widthSlider.min = "1";
     widthSlider.max = "16";
@@ -179,15 +209,37 @@ export class PDFInkView extends ItemView {
       this.toolWidths[this.currentTool] = this.penWidth; // Save to current tool's memory
     });
 
+    // Page Info
     this.pageInfo = toolbar.createEl("span", { text: "No PDF loaded", cls: "pdf-page-info" });
 
-    const clearBtn = toolbar.createEl("button", { text: "Clear", cls: "pdf-clear-btn" });
+    // Action Buttons Section
+    const actionButtons = toolbar.createEl("div", { cls: "pdf-action-buttons" });
+
+    // Add undo/redo buttons
+    this.undoBtn = actionButtons.createEl("button", { text: "↶", cls: "pdf-undo-btn", title: "Undo" });
+    this.undoBtn.addEventListener("click", () => this.undo());
+    this.undoBtn.disabled = true;
+
+    this.redoBtn = actionButtons.createEl("button", { text: "↷", cls: "pdf-redo-btn", title: "Redo" });
+    this.redoBtn.addEventListener("click", () => this.redo());
+    this.redoBtn.disabled = true;
+
+    // Add zoom controls
+    const zoomResetBtn = actionButtons.createEl("button", { text: "🔍", cls: "pdf-zoom-btn", title: "Reset Zoom" });
+    zoomResetBtn.addEventListener("click", () => this.resetZoom());
+
+    const clearBtn = actionButtons.createEl("button", { text: "🗑️", cls: "pdf-clear-btn", title: "Clear All" });
     clearBtn.addEventListener("click", () => this.clearAnnotations());
 
-    const saveBtn = toolbar.createEl("button", { text: "Save as PDF", cls: "pdf-save-btn" });
+    const saveBtn = actionButtons.createEl("button", { text: "💾", cls: "pdf-save-btn", title: "Save as PDF" });
     saveBtn.addEventListener("click", () => this.saveAnnotations());
 
     this.pdfContainer = container.createEl("div", { cls: "pdf-ink-container" });
+
+    // Add iPad-specific class for touch-friendly styling
+    if (this.isTouchDevice()) {
+      toolbar.classList.add("pdf-ink-toolbar-touch");
+    }
 
     this.showPlaceholder();
   }
@@ -308,6 +360,32 @@ export class PDFInkView extends ItemView {
     }
 
     this.addPageLabels(pagesContainer);
+    
+    // Initialize undo/redo buttons for the first page
+    this.updateUndoRedoButtons(1);
+    
+    // Initialize history for all pages with empty state
+    for (let pageNum = 1; pageNum <= this.totalPages; pageNum++) {
+      this.initializeHistoryForPage(pageNum);
+    }
+  }
+
+  private initializeHistoryForPage(pageNum: number) {
+    // Initialize history with empty state
+    if (!this.annotationHistory.has(pageNum)) {
+      this.annotationHistory.set(pageNum, []);
+      this.historyIndex.set(pageNum, -1);
+    }
+    
+    const history = this.annotationHistory.get(pageNum)!;
+    
+    // Add initial empty state if history is empty
+    if (history.length === 0) {
+      history.push([]); // Empty annotations array
+      this.historyIndex.set(pageNum, 0);
+    }
+    
+    this.updateUndoRedoButtons(pageNum);
   }
 
   private addPageLabels(pagesContainer: HTMLDivElement) {
@@ -333,41 +411,159 @@ export class PDFInkView extends ItemView {
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
     canvas.addEventListener("pointerleave", end);
+
+    // Enhanced touch event handling for iPad support
+    canvas.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        // Two finger touch - start pinch gesture
+        this.startPinchGesture(e);
+      } else if (e.touches.length === 1) {
+        // Single finger touch - allow drawing
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    canvas.addEventListener("touchmove", (e) => {
+      if (e.touches.length === 2) {
+        // Two finger touch - handle pinch gesture
+        this.handlePinchGesture(e);
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    canvas.addEventListener("touchend", (e) => {
+      if (e.touches.length < 2) {
+        // End pinch gesture
+        this.endPinchGesture();
+      }
+    });
+    
+    // iPad-specific touch optimizations
+    if (this.isTouchDevice()) {
+      // Prevent zooming and scrolling while drawing
+      canvas.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+      canvas.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+      
+      // Add touch-specific event handling for better iPad performance
+      canvas.addEventListener("touchstart", start);
+      canvas.addEventListener("touchmove", move);
+      canvas.addEventListener("touchend", end);
+    }
+  }
+
+  private startPinchGesture(e: TouchEvent) {
+    if (e.touches.length === 2) {
+      this.isPinching = true;
+      this.touchStartDistance = this.getTouchDistance(e.touches[0], e.touches[1]);
+      this.touchStartScale = this.currentScale;
+      e.preventDefault();
+    }
+  }
+
+  private handlePinchGesture(e: TouchEvent) {
+    if (e.touches.length === 2 && this.isPinching) {
+      const currentDistance = this.getTouchDistance(e.touches[0], e.touches[1]);
+      const scale = currentDistance / this.touchStartDistance;
+      this.currentScale = Math.max(0.5, Math.min(3.0, this.touchStartScale * scale));
+      
+      // Apply zoom to all pages
+      this.pageViews.forEach((pv, pageNum) => {
+        this.applyZoomToPage(pageNum, this.currentScale);
+      });
+      
+      e.preventDefault();
+    }
+  }
+
+  private endPinchGesture() {
+    this.isPinching = false;
+  }
+
+  private getTouchDistance(touch1: Touch, touch2: Touch): number {
+    const dx = touch1.clientX - touch2.clientX;
+    const dy = touch1.clientY - touch2.clientY;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  private applyZoomToPage(pageNum: number, scale: number) {
+    const pv = this.pageViews.get(pageNum);
+    if (!pv) return;
+    
+    // Store the scale for coordinate calculations
+    pv.scale = scale;
+    
+    // Apply scale transform to the page container
+    const pageContainer = pv.drawingCanvas.parentElement?.parentElement;
+    if (pageContainer) {
+      pageContainer.style.transform = `scale(${scale})`;
+      pageContainer.style.transformOrigin = 'top left';
+      
+      // Adjust container dimensions to account for scaling
+      const originalWidth = pv.canvas.width;
+      const originalHeight = pv.canvas.height;
+      pageContainer.style.width = `${originalWidth * scale}px`;
+      pageContainer.style.height = `${originalHeight * scale}px`;
+    }
+    
+    // Redraw with new scale
+    this.redrawPage(pageNum);
+  }
+
+  private getScaledCoordinates(x: number, y: number, pageNum: number): [number, number] {
+    const pv = this.pageViews.get(pageNum);
+    if (!pv) return [x, y];
+    
+    // Convert screen coordinates to canvas coordinates considering zoom
+    const scale = pv.scale || 1;
+    return [x / scale, y / scale];
   }
 
   private startDrawing(e: PointerEvent, pageNum: number) {
-    if (!this.pdfDocument) return;
+    if (!this.pdfDocument || this.isPinching) return;
+    
+    // Check if this is a multi-touch gesture (zoom/pan)
+    if (e.pointerType === "touch" && e.isPrimary === false) {
+      return; // Ignore secondary touch points
+    }
+    
     this.isDrawing = true;
 
     const target = e.currentTarget as HTMLCanvasElement;
     const rect = target.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    
+    // Convert to scaled coordinates
+    const [scaledX, scaledY] = this.getScaledCoordinates(x, y, pageNum);
 
     if (this.currentTool === "eraser") {
-      this.eraseAtPoint(x, y, pageNum);
+      this.eraseAtPoint(scaledX, scaledY, pageNum);
       return;
     }
 
-    this.currentPath = [[x, y]];
+    this.currentPath = [[scaledX, scaledY]];
     const pv = this.pageViews.get(pageNum)!;
+    
+    // Apply pressure sensitivity for touch devices
+    const pressure = e.pressure || 1.0;
+    const pressureMultiplier = 0.5 + (pressure * 0.5);
     
     if (this.currentTool === "highlighter") {
       pv.drawingCtx.strokeStyle = this.penColor;
-      pv.drawingCtx.lineWidth = this.penWidth * 2; // Highlighter is thicker
+      pv.drawingCtx.lineWidth = (this.penWidth * 2) * pressureMultiplier; // Highlighter with pressure
       pv.drawingCtx.globalAlpha = 0.3; // Much higher contrast
-      pv.drawingCtx.globalCompositeOperation = 'source-over'; // Normal drawing for fill
+      pv.drawingCtx.globalCompositeOperation = 'source-over';
     } else {
       pv.drawingCtx.strokeStyle = this.penColor;
-      pv.drawingCtx.lineWidth = this.penWidth;
+      pv.drawingCtx.lineWidth = this.penWidth * pressureMultiplier; // Pen with pressure
       pv.drawingCtx.globalAlpha = 1.0; // Fully opaque
-      pv.drawingCtx.globalCompositeOperation = 'source-over'; // Normal drawing
+      pv.drawingCtx.globalCompositeOperation = 'source-over';
     }
     
     pv.drawingCtx.lineCap = "round";
     pv.drawingCtx.lineJoin = "round";
     pv.drawingCtx.beginPath();
-    pv.drawingCtx.moveTo(x, y);
+    pv.drawingCtx.moveTo(scaledX, scaledY);
     
     // Reset blend mode after setup to avoid affecting other operations
     if (this.currentTool === "highlighter") {
@@ -376,53 +572,113 @@ export class PDFInkView extends ItemView {
   }
 
   private draw(e: PointerEvent, pageNum: number) {
-    if (!this.isDrawing || !this.pdfDocument) return;
+    if (!this.isDrawing || !this.pdfDocument || this.isPinching) return;
+    
+    // Check if this is a multi-touch gesture (zoom/pan)
+    if (e.pointerType === "touch" && e.isPrimary === false) {
+      return; // Ignore secondary touch points
+    }
 
     const target = e.currentTarget as HTMLCanvasElement;
     const rect = target.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    
+    // Convert to scaled coordinates
+    const [scaledX, scaledY] = this.getScaledCoordinates(x, y, pageNum);
 
     if (this.currentTool === "eraser") {
-      this.eraseAtPoint(x, y, pageNum);
+      this.eraseAtPoint(scaledX, scaledY, pageNum);
       return;
     }
 
     if (this.currentPath.length > 0) {
-      this.currentPath.push([x, y]);
-      const pv = this.pageViews.get(pageNum)!;
+      const lastPoint = this.currentPath[this.currentPath.length - 1];
+      const [lastX, lastY] = lastPoint;
       
-      if (this.currentTool === "highlighter") {
-        // For highlighter, draw filled rectangles to create proper highlighting effect
-        const prevPoint = this.currentPath[this.currentPath.length - 2];
-        if (prevPoint) {
-          const [prevX, prevY] = prevPoint;
-          const width = this.penWidth * 2;
-          
-          // Draw a filled rectangle between the two points
-          pv.drawingCtx.fillStyle = this.penColor;
-          pv.drawingCtx.globalAlpha = 0.3;
-          
-          // Calculate rectangle dimensions
-          const dx = x - prevX;
-          const dy = y - prevY;
-          const length = Math.sqrt(dx * dx + dy * dy);
-          
-          if (length > 0) {
-            // Draw a filled rectangle along the path
-            pv.drawingCtx.save();
-            pv.drawingCtx.translate(prevX, prevY);
-            pv.drawingCtx.rotate(Math.atan2(dy, dx));
-            pv.drawingCtx.fillRect(0, -width/2, length, width);
-            pv.drawingCtx.restore();
-          }
+      // Calculate distance between points
+      const distance = Math.sqrt((scaledX - lastX) ** 2 + (scaledY - lastY) ** 2);
+      
+      // If points are too far apart, interpolate between them for smoother lines
+      if (distance > 2) {
+        const steps = Math.ceil(distance / 1.5); // Interpolate every 1.5 pixels
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const interpX = lastX + (scaledX - lastX) * t;
+          const interpY = lastY + (scaledY - lastY) * t;
+          this.currentPath.push([interpX, interpY]);
         }
       } else {
-        // Normal pen drawing
-        pv.drawingCtx.lineTo(x, y);
-        pv.drawingCtx.stroke();
+        this.currentPath.push([scaledX, scaledY]);
+      }
+      
+      const pv = this.pageViews.get(pageNum)!;
+      
+      // Apply pressure sensitivity for touch devices
+      const pressure = e.pressure || 1.0;
+      const pressureMultiplier = 0.5 + (pressure * 0.5);
+      
+      if (this.currentTool === "highlighter") {
+        // For highlighter, draw filled rectangles with better overlap
+        this.drawSmoothHighlighter(pv, this.currentPath, pressureMultiplier);
+      } else {
+        // For pen, draw smooth connected lines
+        this.drawSmoothPen(pv, this.currentPath, pressureMultiplier);
       }
     }
+  }
+
+  private drawSmoothHighlighter(pv: PageView, path: Array<[number, number]>, pressureMultiplier: number) {
+    if (path.length < 2) return;
+    
+    const width = this.penWidth * 2 * pressureMultiplier;
+    
+    for (let i = 1; i < path.length; i++) {
+      const [x, y] = path[i];
+      const [prevX, prevY] = path[i - 1];
+      
+      // Draw a filled rectangle between the two points with better overlap
+      const dx = x - prevX;
+      const dy = y - prevY;
+      const length = Math.sqrt(dx * dx + dy * dy);
+      
+      if (length > 0) {
+        pv.drawingCtx.save();
+        pv.drawingCtx.translate(prevX, prevY);
+        pv.drawingCtx.rotate(Math.atan2(dy, dx));
+        
+        // Use slightly wider rectangles with better overlap to eliminate gaps
+        pv.drawingCtx.fillRect(0, -width/2 - 1, length + 2, width + 2);
+        pv.drawingCtx.restore();
+      }
+    }
+  }
+
+  private drawSmoothPen(pv: PageView, path: Array<[number, number]>, pressureMultiplier: number) {
+    if (path.length < 2) return;
+    
+    pv.drawingCtx.beginPath();
+    pv.drawingCtx.moveTo(path[0][0], path[0][1]);
+    
+    // Use quadratic curves for smoother lines
+    for (let i = 1; i < path.length - 1; i++) {
+      const [x, y] = path[i];
+      const [nextX, nextY] = path[i + 1];
+      
+      // Calculate control point for smooth curve
+      const cpx = (x + nextX) / 2;
+      const cpy = (y + nextY) / 2;
+      
+      pv.drawingCtx.quadraticCurveTo(x, y, cpx, cpy);
+    }
+    
+    // Connect to the last point
+    if (path.length > 1) {
+      const [lastX, lastY] = path[path.length - 1];
+      pv.drawingCtx.lineTo(lastX, lastY);
+    }
+    
+    pv.drawingCtx.stroke();
   }
 
   private stopDrawing(_e: PointerEvent, pageNum: number) {
@@ -446,8 +702,164 @@ export class PDFInkView extends ItemView {
     }
     
     this.annotations.get(pageNum)!.push(annotation);
+    
+    // Save to history for undo/redo
+    this.saveToHistory(pageNum);
 
     this.currentPath = [];
+  }
+
+  /** ---------- Undo/Redo System ---------- */
+  private saveToHistory(pageNum: number) {
+    if (!this.annotationHistory.has(pageNum)) {
+      this.annotationHistory.set(pageNum, []);
+      this.historyIndex.set(pageNum, -1);
+    }
+    
+    const history = this.annotationHistory.get(pageNum)!;
+    const currentIndex = this.historyIndex.get(pageNum)!;
+    
+    // Remove any future history if we're not at the end
+    if (currentIndex < history.length - 1) {
+      history.splice(currentIndex + 1);
+    }
+    
+    // Add current state to history
+    const currentAnnotations = this.annotations.get(pageNum) || [];
+    history.push([...currentAnnotations]);
+    
+    // Limit history size to prevent memory issues
+    if (history.length > 50) {
+      history.shift();
+    }
+    
+    // Update index to point to the new state
+    this.historyIndex.set(pageNum, history.length - 1);
+    
+    this.updateUndoRedoButtons(pageNum);
+  }
+
+  private undo() {
+    const pageNum = this.getCurrentPageNumber();
+    if (pageNum === null) return;
+    
+    const history = this.annotationHistory.get(pageNum);
+    const currentIndex = this.historyIndex.get(pageNum);
+    
+    if (!history || currentIndex === undefined || currentIndex <= 0) return;
+    
+    const newIndex = currentIndex - 1;
+    this.historyIndex.set(pageNum, newIndex);
+    
+    // Restore previous state
+    const previousAnnotations = history[newIndex];
+    this.annotations.set(pageNum, [...previousAnnotations]);
+    
+    // Redraw the page
+    this.redrawPage(pageNum);
+    this.updateUndoRedoButtons(pageNum);
+  }
+
+  private redo() {
+    const pageNum = this.getCurrentPageNumber();
+    if (pageNum === null) return;
+    
+    const history = this.annotationHistory.get(pageNum);
+    const currentIndex = this.historyIndex.get(pageNum);
+    
+    if (!history || currentIndex === undefined || currentIndex >= history.length - 1) return;
+    
+    const newIndex = currentIndex + 1;
+    this.historyIndex.set(pageNum, newIndex);
+    
+    // Restore next state
+    const nextAnnotations = history[newIndex];
+    this.annotations.set(pageNum, [...nextAnnotations]);
+    
+    // Redraw the page
+    this.redrawPage(pageNum);
+    this.updateUndoRedoButtons(pageNum);
+  }
+
+  private getCurrentPageNumber(): number | null {
+    // Get the currently visible page number
+    for (const [pageNum, pv] of this.pageViews) {
+      const rect = pv.drawingCanvas.getBoundingClientRect();
+      if (rect.top < window.innerHeight && rect.bottom > 0) {
+        return pageNum;
+      }
+    }
+    return 1; // Default to first page if none visible
+  }
+
+  private updateUndoRedoButtons(pageNum: number) {
+    const history = this.annotationHistory.get(pageNum);
+    const currentIndex = this.historyIndex.get(pageNum);
+    
+    if (this.undoBtn) {
+      this.undoBtn.disabled = !history || currentIndex === undefined || currentIndex <= 0;
+    }
+    
+    if (this.redoBtn) {
+      this.redoBtn.disabled = !history || currentIndex === undefined || currentIndex >= (history?.length || 0) - 1;
+    }
+  }
+
+  private redrawPage(pageNum: number) {
+    const pv = this.pageViews.get(pageNum);
+    if (!pv) return;
+    
+    // Clear the drawing canvas
+    pv.drawingCtx.clearRect(0, 0, pv.drawingCanvas.width, pv.drawingCanvas.height);
+    
+    // Redraw all annotations for this page
+    const pageAnnotations = this.annotations.get(pageNum) || [];
+    for (const annotation of pageAnnotations) {
+      this.drawAnnotation(annotation, pv);
+    }
+  }
+
+  private drawAnnotation(annotation: Annotation, pv: PageView) {
+    if (annotation.points.length < 2) return;
+    
+    pv.drawingCtx.strokeStyle = annotation.color;
+    pv.drawingCtx.lineWidth = annotation.width;
+    pv.drawingCtx.globalAlpha = annotation.opacity || 1.0;
+    pv.drawingCtx.lineCap = "round";
+    pv.drawingCtx.lineJoin = "round";
+    
+    pv.drawingCtx.beginPath();
+    pv.drawingCtx.moveTo(annotation.points[0][0], annotation.points[0][1]);
+    
+    if (annotation.tool === "highlighter") {
+      // Draw highlighter as filled rectangles
+      for (let i = 1; i < annotation.points.length; i++) {
+        const [x, y] = annotation.points[i];
+        const [prevX, prevY] = annotation.points[i - 1];
+        const width = annotation.width;
+        
+        const dx = x - prevX;
+        const dy = y - prevY;
+        const length = Math.sqrt(dx * dx + dy * dy);
+        
+        if (length > 0) {
+          pv.drawingCtx.save();
+          pv.drawingCtx.translate(prevX, prevY);
+          pv.drawingCtx.rotate(Math.atan2(dy, dx));
+          pv.drawingCtx.fillRect(0, -width/2, length, width);
+          pv.drawingCtx.restore();
+        }
+      }
+    } else {
+      // Draw normal pen lines
+      for (let i = 1; i < annotation.points.length; i++) {
+        const [x, y] = annotation.points[i];
+        pv.drawingCtx.lineTo(x, y);
+      }
+      pv.drawingCtx.stroke();
+    }
+    
+    pv.drawingCtx.globalAlpha = 1.0;
   }
 
   private selectTool(tool: Tool) {
@@ -805,11 +1217,18 @@ export class PDFInkView extends ItemView {
   }
 
   private clearAnnotations() {
-    this.annotations.clear();
-    this.pageViews.forEach((pv) => {
-      pv.drawingCtx.clearRect(0, 0, pv.drawingCanvas.width, pv.drawingCanvas.height);
-    });
-    new Notice("Annotations cleared");
+    if (!this.pdfDocument) return;
+    
+    // Save current state to history before clearing
+    for (let pageNum = 1; pageNum <= this.totalPages; pageNum++) {
+      if (this.annotations.has(pageNum) && this.annotations.get(pageNum)!.length > 0) {
+        this.saveToHistory(pageNum);
+        this.annotations.set(pageNum, []);
+        this.redrawPage(pageNum);
+      }
+    }
+    
+    new Notice("All annotations cleared");
   }
 
   private showPlaceholder() {
@@ -820,5 +1239,16 @@ export class PDFInkView extends ItemView {
         <p style="color:#999;">Open a PDF (command) or pick a PDF with the toolbar input.</p>
       </div>
     `;
+  }
+
+  private resetZoom() {
+    this.currentScale = 1;
+    
+    // Reset zoom for all pages
+    this.pageViews.forEach((pv, pageNum) => {
+      this.applyZoomToPage(pageNum, 1);
+    });
+    
+    new Notice("Zoom reset to 100%");
   }
 }
