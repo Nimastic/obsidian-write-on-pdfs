@@ -152,6 +152,11 @@ export class PDFInkView extends ItemView {
     container.createEl("h3", { text: "PDF Ink View", cls: "pdf-ink-title" });
 
     const toolbar = container.createEl("div", { cls: "pdf-ink-toolbar" });
+    
+    // Add touch-friendly class for iPad/tablet devices
+    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+      toolbar.classList.add("pdf-ink-toolbar-touch");
+    }
 
     // File Input Section
     const fileInput = toolbar.createEl("input", { type: "file" }) as HTMLInputElement;
